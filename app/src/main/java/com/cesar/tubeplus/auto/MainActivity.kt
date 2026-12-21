@@ -1,12 +1,16 @@
 package com.cesar.tubeplus.auto
 
 import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import coil.load
 import kotlinx.coroutines.*
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -30,7 +34,7 @@ class MainActivity : AppCompatActivity() {
 
     private val uiScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val results = mutableListOf<StreamInfoItem>()
-    private lateinit var adapter: ArrayAdapter<String>
+    private lateinit var adapter: VideoAdapter
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,7 +51,7 @@ class MainActivity : AppCompatActivity() {
         player = ExoPlayer.Builder(this).build()
         playerView.player = player
 
-        adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, mutableListOf())
+        adapter = VideoAdapter(results)
         listResults.adapter = adapter
 
         btnSearch.setOnClickListener { doSearch() }
@@ -79,8 +83,6 @@ class MainActivity : AppCompatActivity() {
                 }
                 results.clear()
                 results.addAll(items)
-                adapter.clear()
-                adapter.addAll(items.map { "${it.name}\n${it.uploaderName}" })
                 adapter.notifyDataSetChanged()
                 tvNowPlaying.text = if (items.isNotEmpty()) {
                     "${items.size} resultados. Toca uno para reproducir."
@@ -123,6 +125,33 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
         uiScope.cancel()
         player.release()
+    }
+
+    inner class VideoAdapter(private val items: List<StreamInfoItem>) : BaseAdapter() {
+        override fun getCount(): Int = items.size
+        override fun getItem(position: Int): Any = items[position]
+        override fun getItemId(position: Int): Long = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+            val view = convertView ?: LayoutInflater.from(this@MainActivity)
+                .inflate(R.layout.item_video, parent, false)
+            val item = items[position]
+
+            val ivThumb = view.findViewById<ImageView>(R.id.ivThumb)
+            val tvTitle = view.findViewById<TextView>(R.id.tvTitle)
+            val tvChannel = view.findViewById<TextView>(R.id.tvChannel)
+
+            tvTitle.text = item.name
+            tvChannel.text = item.uploaderName ?: ""
+
+            val thumbUrl = item.thumbnails.firstOrNull()?.url
+            if (!thumbUrl.isNullOrEmpty()) {
+                ivThumb.load(thumbUrl)
+            } else {
+                ivThumb.setImageDrawable(null)
+            }
+            return view
+        }
     }
 }
 
