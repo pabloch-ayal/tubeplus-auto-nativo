@@ -43,7 +43,7 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.4.1")
 
     // Versión actualizada que corrige "The page needs to be reloaded"
-    implementation("com.github.TeamNewPipe:NewPipeExtractor:dev-SNAPSHOT")
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("io.coil-kt:coil:2.6.0")
