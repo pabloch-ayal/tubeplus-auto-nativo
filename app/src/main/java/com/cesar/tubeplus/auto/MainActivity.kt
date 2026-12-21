@@ -236,14 +236,17 @@ class SimpleOkHttpDownloader : Downloader() {
         }
         builder.method(method, body)
 
-        client.newCall(builder.build()).execute().use { res ->
-            return Response(
+        val res = client.newCall(builder.build()).execute()
+        return try {
+            Response(
                 res.code,
                 res.message,
                 res.headers.toMultimap(),
                 res.body?.string(),
                 res.request.url.toString()
             )
+        } finally {
+            res.close()
         }
     }
 }
