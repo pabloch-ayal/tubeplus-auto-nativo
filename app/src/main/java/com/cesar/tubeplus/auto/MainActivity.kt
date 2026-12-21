@@ -1,0 +1,146 @@
+package com.cesar.tubeplus.auto
+
+import android.os.Bundle
+import android.view.inputmethod.EditorInfo
+import android.widget.*
+import androidx.appcompat.app.AppCompatActivity
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.*
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.downloader.Downloader
+import org.schabi.newpipe.extractor.downloader.Response
+import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var player: ExoPlayer
+    private lateinit var playerView: PlayerView
+    private lateinit var tvNowPlaying: TextView
+    private lateinit var etSearch: EditText
+    private lateinit var btnSearch: Button
+    private lateinit var listResults: ListView
+
+    private val uiScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val results = mutableListOf<StreamInfoItem>()
+    private lateinit var adapter: ArrayAdapter<String>
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        NewPipe.init(SimpleOkHttpDownloader())
+
+        playerView = findViewById(R.id.playerView)
+        tvNowPlaying = findViewById(R.id.tvNowPlaying)
+        etSearch = findViewById(R.id.etSearch)
+        btnSearch = findViewById(R.id.btnSearch)
+        listResults = findViewById(R.id.listResults)
+
+        player = ExoPlayer.Builder(this).build()
+        playerView.player = player
+
+        adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, mutableListOf())
+        listResults.adapter = adapter
+
+        btnSearch.setOnClickListener { doSearch() }
+        etSearch.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                doSearch()
+                true
+            } else false
+        }
+
+        listResults.setOnItemClickListener { _, _, position, _ ->
+            if (position in results.indices) {
+                playVideo(results[position])
+            }
+        }
+    }
+
+    private fun doSearch() {
+        val query = etSearch.text.toString().trim()
+        if (query.isEmpty()) return
+
+        tvNowPlaying.text = "Buscando: $query..."
+        uiScope.launch {
+            try {
+                val items = withContext(Dispatchers.IO) {
+                    val extractor = ServiceList.YouTube.getSearchExtractor(query)
+                    val info = SearchInfo.getInfo(extractor)
+                    info.relatedItems.filterIsInstance<StreamInfoItem>()
+                }
+                results.clear()
+                results.addAll(items)
+                adapter.clear()
+                adapter.addAll(items.map { "${it.name}\n${it.uploaderName}" })
+                adapter.notifyDataSetChanged()
+                tvNowPlaying.text = "${items.size} resultados. Toca uno para reproducir."
+            } catch (e: Exception) {
+                tvNowPlaying.text = "Error al buscar: ${e.message}"
+            }
+        }
+    }
+
+    private fun playVideo(item: StreamInfoItem) {
+        tvNowPlaying.text = "Cargando: ${item.name}..."
+        uiScope.launch {
+            try {
+                val streamUrl = withContext(Dispatchers.IO) {
+                    val info = StreamInfo.getInfo(ServiceList.YouTube, item.url)
+                    val muxed = info.videoStreams
+                        .filter { it.isUrl }
+                        .sortedBy { it.height }
+                    muxed.firstOrNull { it.height >= 360 }?.content
+                        ?: muxed.lastOrNull()?.content
+                }
+                if (streamUrl != null) {
+                    player.setMediaItem(MediaItem.fromUri(streamUrl))
+                    player.prepare()
+                    player.play()
+                    tvNowPlaying.text = item.name
+                } else {
+                    tvNowPlaying.text = "No se encontró stream compatible."
+                }
+            } catch (e: Exception) {
+                tvNowPlaying.text = "Error al cargar: ${e.message}"
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        uiScope.cancel()
+        player.release()
+    }
+}
+
+class SimpleOkHttpDownloader : Downloader() {
+    private val client = OkHttpClient()
+
+    override fun execute(request: org.schabi.newpipe.extractor.downloader.Request): Response {
+        val builder = Request.Builder().url(request.url())
+        request.headers().forEach { (key, values) ->
+            values.forEach { value -> builder.addHeader(key, value) }
+        }
+        val body = request.dataToSend()?.toRequestBody()
+        builder.method(request.httpMethod(), body)
+
+        client.newCall(builder.build()).execute().use { res ->
+            return Response(
+                res.code,
+                res.message,
+                res.headers.toMultimap(),
+                res.body?.string(),
+                res.request.url.toString()
+            )
+        }
+    }
+}
