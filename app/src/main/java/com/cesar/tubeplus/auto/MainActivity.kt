@@ -134,22 +134,33 @@ class MainActivity : AppCompatActivity() {
         tvNowPlaying.text = "Cargando: ${item.name}..."
         uiScope.launch {
             try {
-                val streamUrl = withContext(Dispatchers.IO) {
-                    val info = StreamInfo.getInfo(ServiceList.YouTube, item.url)
+                val (streamUrl, diagErrors) = withContext(Dispatchers.IO) {
+                    val extractor = ServiceList.YouTube.getStreamExtractor(item.url)
+                    extractor.fetchPage()
 
-                    val muxed = info.videoStreams
-                        .filter { it.isUrl }
-                        .sortedBy { it.height }
+                    val muxed = try {
+                        extractor.videoStreams
+                            .filter { it.isUrl }
+                            .sortedBy { it.height }
+                    } catch (_: Exception) { emptyList() }
                     val bestMuxed = muxed.firstOrNull { it.height >= 360 }?.content
                         ?: muxed.lastOrNull()?.content
 
-                    val hls = info.hlsUrl?.takeIf { it.isNotBlank() }
+                    val hls = try {
+                        extractor.hlsUrl?.takeIf { it.isNotBlank() }
+                    } catch (_: Exception) { null }
 
-                    val audio = info.audioStreams
-                        .filter { it.isUrl }
-                        .maxByOrNull { it.averageBitrate }?.content
+                    val audio = try {
+                        extractor.audioStreams
+                            .filter { it.isUrl }
+                            .maxByOrNull { it.averageBitrate }?.content
+                    } catch (_: Exception) { null }
 
-                    bestMuxed ?: hls ?: audio
+                    val errText = extractor.errors.joinToString("\n") {
+                        "${it.javaClass.simpleName}: ${it.message}"
+                    }
+
+                    Pair(bestMuxed ?: hls ?: audio, errText)
                 }
 
                 if (streamUrl != null) {
@@ -158,7 +169,12 @@ class MainActivity : AppCompatActivity() {
                     player.play()
                     tvNowPlaying.text = item.name
                 } else {
-                    tvNowPlaying.text = "No se encontró stream compatible."
+                    tvNowPlaying.text = "Sin stream"
+                    androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Sin stream (detalle real)")
+                        .setMessage(diagErrors.ifBlank { "La lista de streams vino vacía sin excepción." })
+                        .setPositiveButton("OK", null)
+                        .show()
                 }
             } catch (e: Exception) {
                 val fullError = "${e.javaClass.simpleName}: ${e.message}\n\n${e.cause?.let { "Causa: ${it.javaClass.simpleName}: ${it.message}\n\n" } ?: ""}${e.stackTraceToString().take(800)}"
