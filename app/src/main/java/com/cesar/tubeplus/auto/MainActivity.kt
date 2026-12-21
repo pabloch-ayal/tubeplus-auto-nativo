@@ -164,7 +164,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 if (streamUrl != null) {
-                    player.setMediaItem(MediaItem.fromUri(streamUrl))
+                    player.setMediaItem(MediaItem.fromUri(android.net.Uri.parse(streamUrl.toString())))
                     player.prepare()
                     player.play()
                     tvNowPlaying.text = item.name
