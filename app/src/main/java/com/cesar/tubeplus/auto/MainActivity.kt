@@ -27,6 +27,7 @@ import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
 
@@ -135,12 +136,22 @@ class MainActivity : AppCompatActivity() {
             try {
                 val streamUrl = withContext(Dispatchers.IO) {
                     val info = StreamInfo.getInfo(ServiceList.YouTube, item.url)
+
                     val muxed = info.videoStreams
                         .filter { it.isUrl }
                         .sortedBy { it.height }
-                    muxed.firstOrNull { it.height >= 360 }?.content
+                    val bestMuxed = muxed.firstOrNull { it.height >= 360 }?.content
                         ?: muxed.lastOrNull()?.content
+
+                    val hls = info.hlsUrl?.takeIf { it.isNotBlank() }
+
+                    val audio = info.audioStreams
+                        .filter { it.isUrl }
+                        .maxByOrNull { it.averageBitrate }?.content
+
+                    bestMuxed ?: hls ?: audio
                 }
+
                 if (streamUrl != null) {
                     player.setMediaItem(MediaItem.fromUri(streamUrl))
                     player.prepare()
@@ -150,7 +161,7 @@ class MainActivity : AppCompatActivity() {
                     tvNowPlaying.text = "No se encontró stream compatible."
                 }
             } catch (e: Exception) {
-                tvNowPlaying.text = "Error al cargar: ${e.message}"
+                tvNowPlaying.text = "Error al cargar: ${e.javaClass.simpleName}: ${e.message}"
             }
         }
     }
@@ -190,19 +201,34 @@ class MainActivity : AppCompatActivity() {
 }
 
 class SimpleOkHttpDownloader : Downloader() {
-    private val client = OkHttpClient()
-    private val userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
+    private val client = OkHttpClient.Builder()
+        .readTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .build()
+
+    private val defaultUserAgent =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
 
     override fun execute(request: org.schabi.newpipe.extractor.downloader.Request): Response {
-        val builder = Request.Builder()
-            .url(request.url())
-            .header("User-Agent", userAgent)
+        val builder = Request.Builder().url(request.url())
 
+        var hasUserAgent = false
         request.headers().forEach { (key, values) ->
+            if (key.equals("User-Agent", ignoreCase = true)) hasUserAgent = true
             values.forEach { value -> builder.addHeader(key, value) }
         }
-        val body = request.dataToSend()?.toRequestBody()
-        builder.method(request.httpMethod(), body)
+        if (!hasUserAgent) {
+            builder.header("User-Agent", defaultUserAgent)
+        }
+
+        val data = request.dataToSend()
+        val method = request.httpMethod()
+        val body = when {
+            data != null -> data.toRequestBody()
+            method == "POST" || method == "PUT" -> ByteArray(0).toRequestBody()
+            else -> null
+        }
+        builder.method(method, body)
 
         client.newCall(builder.build()).execute().use { res ->
             return Response(
