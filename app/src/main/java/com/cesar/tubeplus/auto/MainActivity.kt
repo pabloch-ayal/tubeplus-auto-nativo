@@ -15,7 +15,7 @@ import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Response
-import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 
@@ -36,7 +36,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        NewPipe.init(SimpleOkHttpDownloader())
+        NewPipe.init(SimpleOkHttpDownloader(), Localization("es", "PE"))
 
         playerView = findViewById(R.id.playerView)
         tvNowPlaying = findViewById(R.id.tvNowPlaying)
@@ -74,17 +74,21 @@ class MainActivity : AppCompatActivity() {
             try {
                 val items = withContext(Dispatchers.IO) {
                     val extractor = ServiceList.YouTube.getSearchExtractor(query)
-                    val info = SearchInfo.getInfo(extractor)
-                    info.relatedItems.filterIsInstance<StreamInfoItem>()
+                    extractor.fetchPage()
+                    extractor.initialPage.items.filterIsInstance<StreamInfoItem>()
                 }
                 results.clear()
                 results.addAll(items)
                 adapter.clear()
                 adapter.addAll(items.map { "${it.name}\n${it.uploaderName}" })
                 adapter.notifyDataSetChanged()
-                tvNowPlaying.text = "${items.size} resultados. Toca uno para reproducir."
+                tvNowPlaying.text = if (items.isNotEmpty()) {
+                    "${items.size} resultados. Toca uno para reproducir."
+                } else {
+                    "Sin videos encontrados para: $query"
+                }
             } catch (e: Exception) {
-                tvNowPlaying.text = "Error al buscar: ${e.message}"
+                tvNowPlaying.text = "Error: ${e.javaClass.simpleName} - ${e.message}"
             }
         }
     }
@@ -124,9 +128,13 @@ class MainActivity : AppCompatActivity() {
 
 class SimpleOkHttpDownloader : Downloader() {
     private val client = OkHttpClient()
+    private val userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
 
     override fun execute(request: org.schabi.newpipe.extractor.downloader.Request): Response {
-        val builder = Request.Builder().url(request.url())
+        val builder = Request.Builder()
+            .url(request.url())
+            .header("User-Agent", userAgent)
+
         request.headers().forEach { (key, values) ->
             values.forEach { value -> builder.addHeader(key, value) }
         }
