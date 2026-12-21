@@ -11,8 +11,8 @@ android {
         applicationId = "com.cesar.tubeplus.auto"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     buildTypes {
@@ -42,11 +42,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
 
-    // Extractor actualizado para evitar "The page needs to be reloaded"
-    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.24.6")
+    // Versión actualizada que corrige "The page needs to be reloaded"
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-
-    // Carga rápida de miniaturas de YouTube
     implementation("io.coil-kt:coil:2.6.0")
 }

@@ -1,11 +1,15 @@
 package com.cesar.tubeplus.auto
 
+import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
+import android.speech.RecognizerIntent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.*
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
@@ -22,6 +26,7 @@ import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -29,12 +34,26 @@ class MainActivity : AppCompatActivity() {
     private lateinit var playerView: PlayerView
     private lateinit var tvNowPlaying: TextView
     private lateinit var etSearch: EditText
+    private lateinit var btnVoice: ImageButton
     private lateinit var btnSearch: Button
     private lateinit var listResults: ListView
 
     private val uiScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val results = mutableListOf<StreamInfoItem>()
     private lateinit var adapter: VideoAdapter
+
+    private val voiceLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val spoken = matches?.firstOrNull()
+            if (!spoken.isNullOrBlank()) {
+                etSearch.setText(spoken)
+                doSearch()
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,6 +64,7 @@ class MainActivity : AppCompatActivity() {
         playerView = findViewById(R.id.playerView)
         tvNowPlaying = findViewById(R.id.tvNowPlaying)
         etSearch = findViewById(R.id.etSearch)
+        btnVoice = findViewById(R.id.btnVoice)
         btnSearch = findViewById(R.id.btnSearch)
         listResults = findViewById(R.id.listResults)
 
@@ -54,6 +74,7 @@ class MainActivity : AppCompatActivity() {
         adapter = VideoAdapter(results)
         listResults.adapter = adapter
 
+        btnVoice.setOnClickListener { startVoiceSearch() }
         btnSearch.setOnClickListener { doSearch() }
         etSearch.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
@@ -66,6 +87,19 @@ class MainActivity : AppCompatActivity() {
             if (position in results.indices) {
                 playVideo(results[position])
             }
+        }
+    }
+
+    private fun startVoiceSearch() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale("es", "PE"))
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Di el nombre de la canción o video")
+        }
+        try {
+            voiceLauncher.launch(intent)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Búsqueda por voz no disponible en este equipo", Toast.LENGTH_SHORT).show()
         }
     }
 
