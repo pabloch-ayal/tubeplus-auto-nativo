@@ -27,7 +27,7 @@
             android:text="Busca un video o canción..."
             android:textColor="#FFFFFF"
             android:textSize="15sp"
-            android:maxLines="1"
+            android:maxLines="4"
             android:ellipsize="end"
             android:paddingTop="6dp"
             android:paddingBottom="4dp" />
