@@ -161,7 +161,13 @@ class MainActivity : AppCompatActivity() {
                     tvNowPlaying.text = "No se encontró stream compatible."
                 }
             } catch (e: Exception) {
-                tvNowPlaying.text = "Error al cargar: ${e.javaClass.simpleName}: ${e.message}"
+                val fullError = "${e.javaClass.simpleName}: ${e.message}\n\n${e.cause?.let { "Causa: ${it.javaClass.simpleName}: ${it.message}\n\n" } ?: ""}${e.stackTraceToString().take(800)}"
+                tvNowPlaying.text = "Error al cargar (toca aquí para ver completo)"
+                androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Detalle del error")
+                    .setMessage(fullError)
+                    .setPositiveButton("OK", null)
+                    .show()
             }
         }
     }
